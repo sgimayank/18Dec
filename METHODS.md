@@ -152,3 +152,91 @@ Reading guide for first inspection:
    matter; if chunk 3 (utterance ends) dominates, emotional peaks are late.
 4. Band comparison — if short-utterance bands lose the spectrum, the
    duration confound is real and must enter the weighting design (H9).
+
+---
+
+## 8. v2 additions (post-audit revision, 18 Dec)
+
+### 8.1 What changed and why
+
+| change | motivation |
+|--------|------------|
+| per-utterance sufficient statistics `(n, sum, sumsq)` collected in the parallel pass and saved as `utterance_stats_{split}.npz` | enables all inferential analyses in-memory without re-reading embeddings; also a reusable asset for H17/H18 and future work |
+| split-aware grouping (`train_gNNNN` / `test_gNNNN`) | removes the minor train/test coupling where test durations influenced the pooled grouping partition |
+| test-split top-20 no longer printed to stdout | leakage hygiene — test spectra are stored but inspection is deferred until the design is frozen |
+| loader failure counters printed | a systematic load failure can no longer shrink the dataset silently |
+| outputs backed up to `My Drive/h20_outputs/` | Colab runtime disconnects no longer lose the 25-minute run |
+| tail-merged groups that violate the 1.5x duration rule now flagged `spread_broken` | honest bookkeeping |
+
+### 8.2 The H20 test proper (previously missing)
+
+H20 claims *variance is not relevance*. Testing it requires comparing the two
+rankings directly:
+
+- `var_total[d]` = total frame-level variance of dimension d (the criterion a
+  PCA/variance-based ranking would use)
+- `F[d]` = Fisher ratio
+- reported: **Spearman(var_total, F)** over all 1024 dims, and the **overlap
+  between top-k by variance and top-k by F** for k in {20, 50, 100}.
+- interpretation: low correlation + small overlap => the variance ranking and
+  the relevance ranking are different orderings => H20 supported. High
+  correlation => variance-based dimension selection would have been
+  sufficient and the Fisher machinery adds nothing (negative result for H20,
+  still informative).
+
+### 8.3 Permutation null
+
+- 20 utterance-level label permutations: emotion labels are shuffled ACROSS
+  UTTERANCES (never across frames), preserving class sizes, utterance
+  structure, autocorrelation, and the duration distribution — everything
+  except the emotion-frame link.
+- reported per dimension: pointwise null mean/std/95th percentile, z-score of
+  observed F; count of dims above pointwise 95%.
+- **max-statistic null**: the distribution of each permutation's SPECTRUM
+  MAXIMUM. Its 95th percentile is the threshold a dimension must cross to be
+  significant while testing 1024 dimensions simultaneously (family-wise
+  correction). This is the number to quote first.
+- note: because the null inherits the same frame pseudo-replication as the
+  observed statistic, the comparison is fair even though raw F magnitudes
+  are inflated by autocorrelation.
+
+### 8.4 Split-half reliability
+
+- 10 random half-splits of train utterances; Spearman correlation between
+  the two independently computed F spectra; mean +/- std reported.
+- interpretation: near +1 => spectrum is reproducible signal; near 0 => the
+  spectrum is estimation noise and no downstream conclusion survives.
+- caveat: Spearman over all 1024 dims is dominated by the noise bulk; a
+  moderately positive value with a sharply peaked spectrum can still mean
+  the peak is stable.
+
+### 8.5 Utterance-pooled robustness (duration confound)
+
+- recomputes Fisher with each UTTERANCE as one observation (its mean vector):
+  frame count no longer inflates weight, breaking the duration-weighting
+  confound flagged in the audit.
+- reported: Spearman(frame-level F, utterance-level F) and top-20 overlap.
+- interpretation: high agreement => top dimensions are not a duration
+  artifact. Disagreement => the frame-level spectrum partly reflects
+  duration/emotion correlation and the utterance-level ranking is the
+  trustworthy one.
+
+### 8.6 Speaker-consistency null baseline
+
+- the mean pairwise Spearman of per-speaker F spectra is now accompanied by
+  a permutation baseline (same computation on shuffled labels): some
+  cross-speaker agreement is expected trivially from shared variance
+  structure; only agreement EXCEEDING the null's 95th percentile is evidence
+  for speaker-independent emotion dimensions (H18-relevant).
+- caveat unchanged: speaker and session are perfectly confounded in IEMOCAP
+  (one speaker pair per session), so "speaker-independence" here is equally
+  "session-independence".
+
+### 8.7 Smoke-test validation performed before pushing v2
+
+On synthetic data (5 planted signal dims, one noise dim inflated 25x in
+variance, 300 pseudo-utterances):
+- Fisher ranked the 5 signal dims at ~170,000 and the inflated noise dim at 0.85
+- the max-statistic permutation null flagged EXACTLY the 5 planted dims
+- speaker-consistency null correctly showed no excess agreement when none
+  was planted

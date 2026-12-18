@@ -10,10 +10,14 @@ Full method spec: see **METHODS.md**. Hypothesis registry:
 
 ## Run on Google Colab — copy-paste cells
 
-**Cell 1 — clone + setup data (~10 min, CPU runtime is fine):**
+**Cell 1 — clone (or update) + setup data (~10 min first time, CPU runtime is fine):**
 
 ```python
-!git clone https://github.com/sgimayank/18Dec.git /content/h20_repo
+import os
+if not os.path.exists('/content/h20_repo'):
+    !git clone https://github.com/sgimayank/18Dec.git /content/h20_repo
+else:
+    !git -C /content/h20_repo pull --ff-only
 %cd /content/h20_repo
 !python setup_data.py
 ```

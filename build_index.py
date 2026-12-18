@@ -66,6 +66,7 @@ def build_index():
 
     # scan embedding files, read frame counts from headers only (mmap — fast)
     rows = []
+    n_header_fail = 0
     files = sorted(EMB_BASE.rglob('*.npy'))
     print(f'Scanning {len(files)} embedding files...')
     for f in files:
@@ -73,6 +74,7 @@ def build_index():
             arr = np.load(f, mmap_mode='r')
             T = arr.shape[0]
         except Exception:
+            n_header_fail += 1
             continue
         session = next((s for s in f.parts if s.startswith('Session')), None)
         rows.append({
@@ -83,6 +85,7 @@ def build_index():
             'npy_path':     str(f),
         })
     emb = pd.DataFrame(rows)
+    print(f'  header-read failures: {n_header_fail} (0 = clean)')
 
     df = emb.merge(gt[['utterance_id', 'emotion']], on='utterance_id', how='inner')
     df['speaker_id'] = df['utterance_id'].map(parse_speaker_id)
@@ -91,7 +94,6 @@ def build_index():
     # canonical column order — first two as requested
     df = df[['utterance_id', 'emotion', 'speaker_id', 'session', 'split',
              'num_frames', 'duration_sec', 'npy_path']]
-    df = df.sort_values('duration_sec', ascending=True).reset_index(drop=True)
 
     print(f'Matched utterances (embedding + GT + 6-class): {len(df)}')
     print(f'  train: {(df.split=="train").sum()}   test: {(df.split=="test").sum()}')
@@ -100,55 +102,69 @@ def build_index():
     print(f'  duration: min {df.duration_sec.min():.2f}s  '
           f'median {df.duration_sec.median():.2f}s  max {df.duration_sec.max():.2f}s')
 
-    # ── grouping: greedy duration-stratified sweep over the POOLED sorted list
-    labels = np.full(len(df), '', dtype=object)
-    groups = []
-    i = 0
-    g = 0
-    durs = df['duration_sec'].values
-    while i < len(df):
-        j = i
-        while (j + 1 < len(df)
-               and (j - i + 1) < MAX_GROUP
-               and durs[j + 1] <= DUR_RATIO * durs[i]):
-            j += 1
-        members = list(range(i, j + 1))
-        groups.append({'first_idx': i, 'members': members})
-        i = j + 1
-        g += 1
+    # ── grouping: greedy duration-stratified sweep, SPLIT-AWARE (v2) ────────
+    # train and test are grouped SEPARATELY so test utterances can never
+    # influence the train partition (audit fix). group ids carry the split
+    # prefix: 'train_g0001' / 'test_g0001'.
+    def group_one_split(sub_df, split_name):
+        sub_df = sub_df.sort_values('duration_sec', ascending=True)
+        idxs = list(sub_df.index)
+        durs = sub_df['duration_sec'].values
+        groups = []
+        i = 0
+        while i < len(idxs):
+            j = i
+            while (j + 1 < len(idxs)
+                   and (j - i + 1) < MAX_GROUP
+                   and durs[j + 1] <= DUR_RATIO * durs[i]):
+                j += 1
+            groups.append([idxs[k] for k in range(i, j + 1)])
+            i = j + 1
+        # tail-merge: fold underfull tail groups into previous where possible
+        merged = []
+        for members in groups:
+            if merged and len(members) < MIN_GROUP and \
+               len(merged[-1]) + len(members) <= MAX_GROUP:
+                merged[-1].extend(members)
+            else:
+                merged.append(list(members))
+        grow = []
+        labels = {}
+        dur_lookup = sub_df['duration_sec']
+        for gi, members in enumerate(merged):
+            gid = f'{split_name}_g{gi:04d}'
+            gd = dur_lookup.loc[members].values
+            for k in members:
+                labels[k] = gid
+            grow.append({
+                'group_id':    gid,
+                'split':       split_name,
+                'n_utts':      len(members),
+                'dur_min':     float(gd.min()),
+                'dur_median':  float(np.median(gd)),
+                'dur_max':     float(gd.max()),
+                'dur_spread_ratio': float(gd.max() / max(gd.min(), 1e-9)),
+                'underfull':   len(members) < MIN_GROUP,
+                'spread_broken': bool(gd.max() / max(gd.min(), 1e-9) > DUR_RATIO),
+            })
+        return labels, grow
 
-    # tail-merge pass: merge underfull groups into previous where possible
-    merged = []
-    for grp in groups:
-        if merged and len(grp['members']) < MIN_GROUP and \
-           len(merged[-1]['members']) + len(grp['members']) <= MAX_GROUP:
-            merged[-1]['members'].extend(grp['members'])
-        else:
-            merged.append(dict(grp))
-    groups = merged
+    all_labels = {}
+    all_grows = []
+    for split_name in ['train', 'test']:
+        lab, grow = group_one_split(df[df.split == split_name], split_name)
+        all_labels.update(lab)
+        all_grows.extend(grow)
 
-    grow = []
-    for gi, grp in enumerate(groups):
-        gid = f'g{gi:04d}'
-        m = grp['members']
-        for k in m:
-            labels[k] = gid
-        gd = durs[m]
-        grow.append({
-            'group_id':    gid,
-            'n_utts':      len(m),
-            'dur_min':     float(gd.min()),
-            'dur_median':  float(np.median(gd)),
-            'dur_max':     float(gd.max()),
-            'dur_spread_ratio': float(gd.max() / max(gd.min(), 1e-9)),
-            'underfull':   len(m) < MIN_GROUP,
-        })
-    df['group_id'] = labels
-    gdf = pd.DataFrame(grow)
+    df['group_id'] = df.index.map(all_labels)
+    df = df.sort_values('duration_sec', ascending=True).reset_index(drop=True)
+    gdf = pd.DataFrame(all_grows)
 
     n_under = int(gdf.underfull.sum())
+    n_spread = int(gdf.spread_broken.sum())
     print(f'Groups: {len(gdf)} total | size min {gdf.n_utts.min()} max {gdf.n_utts.max()} '
-          f'median {gdf.n_utts.median():.0f} | underfull(<{MIN_GROUP}): {n_under}')
+          f'median {gdf.n_utts.median():.0f} | underfull(<{MIN_GROUP}): {n_under} '
+          f'| spread-broken(>{DUR_RATIO}x after tail-merge): {n_spread}')
     print(f'  duration spread ratio within groups: median {gdf.dur_spread_ratio.median():.2f}x '
           f'(target <= {DUR_RATIO}x)')
 
