@@ -272,12 +272,15 @@ def main():
     from sklearn.neural_network import MLPClassifier
     from sklearn.linear_model import LogisticRegression
 
+    ytr_int = np.array([emo2i[e] for e in ytr])
+
     def run_mlp(Xtr, Xte, tag):
         sc = StandardScaler().fit(Xtr)
         clf = MLPClassifier(hidden_layer_sizes=(128,), max_iter=500, random_state=SEED,
                             early_stopping=True, validation_fraction=0.15)
-        clf.fit(sc.transform(Xtr), ytr)
-        WA, UA, recs = metric_rows(clf.predict(sc.transform(Xte)), yte)
+        clf.fit(sc.transform(Xtr), ytr_int)   # int labels: sklearn isnan-on-strings bug
+        preds = np.array([emo_list[i] for i in clf.predict(sc.transform(Xte))])
+        WA, UA, recs = metric_rows(preds, yte)
         print(f'  {tag:>22}: WA {WA:.2f} UA {UA:.2f} | '
               + ' '.join(f'{e}:{recs.get(e, 0):.0f}' for e in EMOTIONS6))
         return WA, UA
