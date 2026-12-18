@@ -113,14 +113,29 @@ def main():
         return row
 
     results = {}
+    # build scan jobs: prefer same-pass extraction trees (one provenance).
+    # if our own L18 exists, it joins as row '18x' — all scan rows then
+    # share extraction provenance; no pipeline-mixing confound.
+    jobs = []
     for layer in LAYERS:
-        print(f'\nlayer {layer}: ensuring files...')
-        emb = ensure_layer(layer)
-        if emb is None:
-            print(f'  layer {layer}: SKIPPED (no data)')
-            continue
+        local_tree = Path(f'/content/extracted_new/layer{layer}/utterancewise')
+        if local_tree.exists() and any(local_tree.rglob('*.npy')):
+            jobs.append((str(layer), local_tree, 'same-pass'))
+        else:
+            jobs.append((str(layer), None, 'drive'))
+    local18 = Path('/content/extracted_new/layer18/utterancewise')
+    if local18.exists() and any(local18.rglob('*.npy')):
+        jobs.append(('18x', local18, 'same-pass'))
 
-        base = Path(f'/content/extracted_features_layer{layer}/utterancewise')
+    for layer, base, provenance in jobs:
+        if base is None:
+            print(f'\nlayer {layer}: ensuring files from Drive zips...')
+            emb = ensure_layer(int(layer))
+            if emb is None:
+                print(f'  layer {layer}: SKIPPED (no data)')
+                continue
+            base = Path(f'/content/extracted_features_layer{layer}/utterancewise')
+        print(f'\nlayer {layer}: scanning {base} (provenance: {provenance})')
         lookup = {f.stem: str(f) for f in base.rglob('*.npy')}
 
         # load train slab
@@ -197,16 +212,16 @@ def main():
     print('=' * 74)
     print('LAYER NEIGHBORHOOD SUMMARY — CV crowns, test for the record')
     print('=' * 74)
-    print('L18 reference (validation experiment, same protocol):')
-    print('  CV-WA v11 52.74 nz 53.33 | TEST-WA v11 56.44 nz 56.32')
+    print('reference July L18 (validation experiment, different extraction pass):')
+    print('  L18j: CV-WA v11 52.74 nz 53.33 | TEST-WA v11 56.44 nz 56.32')
+    print('  (rows scanned this run share one extraction provenance among')
+    print('   themselves; "18x" is our own same-pass layer 18)')
     print()
     print(f"{'layer':>6} {'CVv11':>7} {'CVnz':>7} | {'TSTv11':>7} {'TSTnz':>7} {'TSTuaNZ':>8}")
-    ref = {'layer': 18, 'cv_WA_v11': 52.74, 'cv_WA_nz': 53.33,
-           'test_WA_v11': 56.44, 'test_WA_nz': 56.32, 'test_UA_nz': 54.89}
-    rows = sorted(results.values(), key=lambda r: r['layer']) + []
-    allrows = sorted(list(results.values()) + [ref], key=lambda r: r['layer'])
+    order = {'16': 16, '17': 17, '18x': 18, '19': 19, '20': 20}
+    allrows = sorted(results.values(), key=lambda r: order.get(str(r['layer']), 99))
     for r in allrows:
-        print(f"L{r['layer']:>4} {r['cv_WA_v11']:7.2f} {r['cv_WA_nz']:7.2f} | "
+        print(f"L{str(r['layer']):>5} {r['cv_WA_v11']:7.2f} {r['cv_WA_nz']:7.2f} | "
               f"{r['test_WA_v11']:7.2f} {r['test_WA_nz']:7.2f} {r['test_UA_nz']:8.2f}")
 
     if results:
