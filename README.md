@@ -110,38 +110,48 @@ Consistent with the kNN finding: emotion lives in WHERE frames sit on
 the manifold, not the ORDER they visit those places.
 
 ----------------------------------------------------------------
-5. THE kNN NEIGHBORHOOD CHANNEL [SPLIT — LOSO validation in flight]
+5. THE kNN NEIGHBORHOOD CHANNEL — [LOSO] VALIDATED, second upgrade in
+   program history
 ----------------------------------------------------------------
 Frame-level neighbor voting, zero training: test frame -> k nearest train
 frames (cosine) -> vote with neighbor utterance labels, class-base-rate
 corrected, same-utterance exclusion for train-side.
-  cosine/classcorr k=100: WA 53.23 / UA 52.95 — with NO GMM, NO training.
-  k-curve monotone decreasing (peak at smallest k tested) — genuine local
-  structure exists. Mahalanobis voting degenerates at large k (all->sad):
-  whitening amplifies noise directions.
-Top-2 accuracy 76.46%: exc 91.1, hap 86.5, fru 81.2, neu 79.3, ang 57.6,
-  sad 53.5. kNN errors are near-misses (ideal fusion profile) EXCEPT
-  sad/ang, whose errors are categorical not marginal.
-knn6 (6-dim pooled vote shares) through small sklearn MLP:
-  WA 57.30 / UA 53.96 — six numbers match the entire 4096-dim pipeline.
-  LR on identical knn6 inputs: 53.60 — nonlinearity adds +3.7 (real
-  nonlinear geometry in vote space). pooled1024+MLP alone: 53.23.
-Gated late fusion alpha*knn_votes + (1-alpha)*BoW-canonical, full curve:
-  a=0.0  56.25/54.95   a=0.1  56.56   a=0.2  56.62   a=0.3  56.93
-  a=0.4  57.42/56.08   a=0.5  57.49/56.17   a=0.6  57.30/56.26
-  a=0.8  56.44         a=1.0  53.23/52.95
-  Textbook complementarity: smooth unimodal interior peak, UA rises with
-  WA, per-class redistribution (sad/neu/ang improve, exc erodes —
-  channels disagree about the STRUCTURE of emotion, not just noise).
-  Peak +1.24 WA over canonical. Flat peak a in [0.4,0.6].
-  The fusion edge over knn6+MLP is entirely UA (56.26 vs 53.96) —
-  BoW keeps minority-class balance; both channels load-bearing.
-STATUS: single split, alpha grid partly test-selected — PROVISIONAL.
-  fusion_loso.py (5 folds, fixed alpha grid {0,0.35,0.5,0.65,1.0},
-  per-fold leakage-exact votes, h33 fold-GMMs reused) is the deciding
-  experiment — IN FLIGHT at time of writing.
+Split-level discoveries (session-5): raw cosine/classcorr k=100 votes
+  WA 53.23/UA 52.95 with NO training; top-2 76.46%; k-curve monotone
+  decreasing (genuine local structure); mahalanobis degenerates at k>=1000.
 
-----------------------------------------------------------------
+FUSION LOSO (h39, COMPLETE — the deciding experiment, K=4096):
+  mean WA/UA across 5 folds:
+    a=0.0  (pure BoW):   54.62/55.49     a=0.35: 55.36/55.93
+    a=0.5  (a-priori):   55.82/56.15     a=0.65: 56.14/56.43
+    a=1.0  (pure kNN):   53.49/53.29
+  per-fold a0.5-minus-a0 deltas: +2.92/+1.10/+0.76/-0.66/+1.91 (mean +1.21)
+  per-fold a0.65-minus-a0:       +4.08/+1.54/+1.15/-1.46/+2.28 (mean +1.52)
+  PRE-REGISTERED VERDICT: interior alpha beats BOTH endpoints in 4/5
+  folds (fold-4 exception, where low-alpha is best) — COMPLEMENTARITY IS
+  SESSION-ROBUST. Second validated upgrade in program history.
+  User's session-dependent-alpha hypothesis partially confirmed: best
+  alpha 0.65 in folds 1/2/3/5 but 0.35 in fold 4; the a-priori center
+  a=0.5 retains +1.2 mean, so the validation does not depend on tuning.
+  Caveat: h33 fold-GMM checkpoints absent on the run account, GMMs refit
+  per fold — absolute a0 mean (54.62) sits below h33 canonical (55.02)
+  by fit jitter; all within-fold comparisons remain exact (same encode).
+  Fold-4 negative delta (-0.66/-1.46): complementarity is strong in
+  4 rotations, absent in one — honest upper bound, not uniform physics.
+
+THE UNEXPECTED RESULT — knn6+MLP validated LOSO:
+    knn6+MLP mean WA/UA: 56.27/54.17 — folds 57.17/57.23/54.24/55.42/57.30
+  A SIX-DIMENSIONAL nonparametric channel (pooled vote shares) through a
+  tiny MLP BEATS every BoW-fusion row at K=4096 on WA — including its
+  own fusion family — and nearly matches even the K=32768 full pipeline
+  (57.26). Fold-1 (hardest rotation): 57.17 vs best fusion 54.33.
+  Cost: UA 54.17 vs fusion 56.43 — raw-vote fusion carries minority-class
+  balance the MLP channel lacks. Program implication: nonlinear readout
+  on nonparametric neighborhood evidence is a first-class channel in its
+  own right; the obvious untested v2 is fusing BoW with knn6+MLP
+  posteriors instead of raw votes, and the composite endgame is
+  K32k-BoW + knn channel (orthogonal levers: scale + locality).
+
 6. GEOMETRY-OF-CLUSTERS PROBES [SPLIT]
 ----------------------------------------------------------------
 Per-dimension Fisher pruning (K=4096): full 55.87 | 341 dims 56.88 |
@@ -182,7 +192,6 @@ Speaker-centering (mean removal): 52.37 vs control 55.87 — REMOVING the
 ================================================================
 IN FLIGHT / STATUS UNKNOWN
 ================================================================
-  fusion_loso.py        — pushed 4c3b9a5, running/queued on user A100
     layer scan L16/17/19/20 (h30_layerhood) — never reported
   bestk_experiment.py K=32768 single split (L4 instance) — never reported
 

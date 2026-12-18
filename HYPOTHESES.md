@@ -1551,3 +1551,38 @@ BALANCING — SCALE-INDEPENDENT NULL, chapter CLOSED:
   granularity. H25 ownership-vs-mass SURVIVES every test so far;
   H-Q1 (information weighting) and H-Q2 (allocation by construction)
   are the only live balancing mechanisms. H2/H8-mass-family closed.
+
+
+======================================================================
+FUSION LOSO RESULT (Dec 21) — COMPLEMENTARITY VALIDATED; knn6+MLP EMERGES
+======================================================================
+5-fold LOSO, fixed alpha grid, leakage-exact per-fold votes, K=4096 BoW.
+Mean WA/UA: a0.0 54.62/55.49 | a0.35 55.36/55.93 | a0.5 55.82/56.15 |
+a0.65 56.14/56.43 | a1.0 53.49/53.29.
+PRE-REGISTERED VERDICT: interior alpha beats BOTH endpoints in 4/5 folds
+=> complementarity session-robust — SECOND validated upgrade in program
+history (after nz-idf; scale is the third). Per-fold a0.5-minus-a0:
++2.92/+1.10/+0.76/-0.66/+1.91 — positive in 4/5 even at the a-priori
+center alpha; validation does not depend on tuning. Fold-4 is the honest
+exception (best alpha 0.35, high-alpha negative) — user's session-
+dependent-alpha hypothesis partially confirmed; complementarity is strong
+in 4 rotations, absent in one.
+CAVEATS: h33 fold-GMMs absent on run account, refit per fold — a0
+absolute mean sits -0.4 below h33 canonical (fit jitter); within-fold
+comparisons exact. Alpha grid was fixed a priori; selecting 0.65 post-hoc
+inflates slightly — a0.5 numbers are the clean claim.
+THE UNEXPECTED RESULT: knn6+MLP — 6-dim pooled vote shares through a tiny
+MLP — mean WA 56.27/UA 54.17 across folds (57.17/57.23/54.24/55.42/57.30),
+BEATING every BoW-fusion row on WA and nearly matching the K=32768 full
+pipeline (57.26). Fold-1 hardest rotation: 57.17 vs best fusion 54.33.
+The nonparametric locality channel with nonlinear readout is a first-class
+system in its own right — its weakness is UA (54.17 vs fusion 56.43):
+raw-vote fusion carries the minority-class balance. H23 geometric
+locality upgraded to [VALIDATED — LOSO]. Open v2 questions: fuse BoW
+with knn6+MLP posteriors instead of raw votes; composite endgame
+K32k-BoW + knn channel (orthogonal levers — scale + locality).
+WITHIN-PARADIGM CHAPTER CLOSED: the frozen representation is now
+harvested by three validated levers (scale, nz-idf, locality fusion).
+Next frontier per the error-budget decomposition: representation
+ceiling (Q1), prosodic-scale temporal structure (Q2), acoustic-factor
+decomposition (Q3) — measurements robust by construction.
