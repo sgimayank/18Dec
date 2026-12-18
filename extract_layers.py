@@ -304,7 +304,7 @@ def main():
                 continue
             zlocal = Path(f'/content/_tmp_{zname}')
             nfiles = 0
-            with zipfile.ZipFile(zlocal, 'w', zipfile.ZIP_DEFLATED) as zf:
+            with zipfile.ZipFile(zlocal, 'w', zipfile.ZIP_STORED) as zf:
                 for fp in sorted(sdir.rglob('*.npy')):
                     arc = f'utterancewise/{session}/{fp.name}'
                     zf.write(fp, arc)
