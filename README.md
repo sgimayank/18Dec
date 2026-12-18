@@ -51,40 +51,51 @@ Open caveat: fold-5 control/nz reads 57.92 vs December canonical 56.32 —
 Fold GMMs checkpointed: Drive h33_loso/gmm_Session{1..5}.pt (~21 MB each).
 
 ----------------------------------------------------------------
-2. SCALE: K=32768 LOSO (h36/balance32k control arm, folds 1-3 so far)
+2. SCALE: K=32768 LOSO (h36, COMPLETE — all 5 folds) — [LOSO] VALIDATED
 ----------------------------------------------------------------
-control/nz per fold: 56.52 / 58.78 / 54.94
-  vs K=4096 control/nz:      51.27 / 56.34 / 54.56
-  deltas:                    +5.25 / +2.44 / +0.38   (mean +2.7 so far)
-Largest single validated lever in program history; the gain concentrates
-in the hardest fold. Fold-2 control/v11: 59.00 WA / 60.83 UA — highest
-LOSO fold measurement ever recorded in the program. Folds 4-5 pending.
+control/nz per fold: 56.52 / 58.78 / 54.94 / 56.35 / 59.70
+  MEAN WA 57.26 / UA 57.43  vs  K=4096 control/nz 55.02 / 56.05
+  per-fold deltas: +5.25 / +2.44 / +0.38 / +1.34 / +1.78  (mean +2.24)
+  POSITIVE IN ALL 5 FOLDS — the largest validated improvement in
+  program history, and it is not close. Gain concentrates in the
+  hardest rotation (fold-1 +5.25). H2 resolved: diminishing returns
+  per doubling are real, but the cumulative 4k->32k step is worth
+  +2.2 WA — triple the pre-experiment estimate.
+Fold-5 (canonical split) control/nz at 32k: 59.70 WA / 57.83 UA —
+  the strongest single measurement of the program; exceeds the K=4096
+  fusion peak (57.49) on the same split. SCALE DOMINATES every
+  readout-side intervention ever tested.
+control/v11 mean: 56.93/56.55. nz vs v11 at 32k: v11 wins folds 1-2
+  (+0.58/+0.22), nz wins folds 3-5 (+0.57/+0.33/+1.54); nz ahead on
+  mean (+0.33 WA, +0.88 UA). PARTIAL RETRACTION of the folds-1-3
+  inversion claim: no systematic inversion — the nz advantage NARROWS
+  at fine resolution (+0.8 at 4k -> +0.3 at 32k) but survives. The
+  degeneration mechanism (thin soft mass -> nz document frequencies
+  -> uniform) remains the plausible explanation of the narrowing.
+  nz-idf stays canonical at both resolutions.
 
-nz-idf INVERSION at K=32768: v11 beats nz in folds 1-2
-  (57.10 vs 56.52; 59.00 vs 58.78), nz wins fold 3 (54.94 vs 54.37).
-  Mechanistic hypothesis: at 32k bins, soft mass spreads so thin that
-  nearly every bin is nonzero in nearly every utterance — nonzero-idf
-  document frequencies degenerate toward uniform (nz-idf quietly stops
-  being an idf), while the >=0.5 presence threshold of v11 retains
-  discriminative structure. IDF choice is resolution-dependent.
-  Decisive cheap test pending (all counts cached).
-
-----------------------------------------------------------------
-3. CLASS-BALANCED CODEBOOKS — [NULL at K=4096; inconsistent at K=32768]
+3. CLASS-BALANCED CODEBOOKS — [NULL at BOTH resolutions — chapter CLOSED]
 ----------------------------------------------------------------
 K=4096 LOSO (h34, complete): rep/nz mean 55.11 vs control 55.02
-  (deltas +0.09 mean, signs +/-/-/+/-); syn/nz 54.96. NULL both arms.
-  Synthetic centroids contract the eigval spectrum (~10000 vs ~12100) —
-  off-manifold blur, as predicted. Fold-1 rep +1.97 did not replicate.
-K=32768 partial: rep-control (nz) fold1 -0.95, fold2 +1.54 BUT same-fold
-  v11 -0.22 (internally inconsistent — mechanism cannot depend on idf
-  flavor), fold3 +0.06. Noise pattern. Folds 4-5 pending.
-Mechanistic interpretation (the ownership-vs-mass hypothesis): minority
-  frames live in acoustically SHARED regions; amplifying their mass spawns
-  clusters that serve whoever lives there. Mass cannot create ownership.
-  See H25/H-Q2 in the registry.
+  (signs +/-/-/+/-); syn/nz 54.96. NULL both arms.
+K=32768 LOSO (h36, complete): rep-vs-control per fold:
+  under nz:  -0.95 / +1.54 / +0.06 / +0.33 / -0.43  (mean +0.11)
+  under v11: -1.38 / -0.22 / -1.09 / -0.20 / +0.62  (mean -0.45)
+  PRE-REGISTERED VERDICT: INCONSISTENT — positive in only 3/5 under nz,
+  negative in 4/5 under v11, magnitudes inside the noise band, and
+  internally contradictory (fold-2: +1.54 nz but -0.22 v11 same fold —
+  a mechanism cannot depend on idf flavor). Scale-independent NULL:
+  class-mass reweighting does not work at ANY granularity.
+  hap recall WORSE under rep in all 5 folds at 32k (25/34/18/42/19 vs
+  control 36/37/22/46/26) — even 12-14x mass amplification cannot create
+  minority ownership. H25 (ownership-vs-mass) survives every test:
+  only allocation-by-construction (H-Q2) or information weighting
+  (H-Q1) remain as live balancing mechanisms.
+  User correction on record: rep's random-repetition sampling injects
+  avoidable variance; deterministic fractional weights are the correct
+  instrument for any future mass manipulation — though the verdict
+  makes one unnecessary.
 
-----------------------------------------------------------------
 4. BIGRAM PROBE — order is fully redundant with occupancy [SPLIT, decisive]
 ----------------------------------------------------------------
 RLE-collapsed cluster sequences; median collapsed length 132 (~181 raw
@@ -172,8 +183,7 @@ Speaker-centering (mean removal): 52.37 vs control 55.87 — REMOVING the
 IN FLIGHT / STATUS UNKNOWN
 ================================================================
   fusion_loso.py        — pushed 4c3b9a5, running/queued on user A100
-  balance32k folds 4-5  — folds 1-3 analyzed above; remainder pending
-  layer scan L16/17/19/20 (h30_layerhood) — never reported
+    layer scan L16/17/19/20 (h30_layerhood) — never reported
   bestk_experiment.py K=32768 single split (L4 instance) — never reported
 
 ================================================================

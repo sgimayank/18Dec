@@ -1516,3 +1516,38 @@ DEPRIORITIZED from the old list: H10 density trimming (garbage clusters
 already absorb junk — measured; rare-event risk real); H3 block-tied
 covariance (posterior-quality insensitivity measured twice); H5
 contrastive reshaping (check July Drive results before building).
+
+
+======================================================================
+K=32768 COMPLETE LOSO RESULT (Dec 21) — both pre-registered questions close
+======================================================================
+Full grid, mean WA/UA across 5 folds:
+  control/nz  57.26/57.43   control/v11  56.93/56.55
+  rep/nz      57.37/57.10   rep/v11      56.48/55.29
+
+SCALE — VALIDATED, largest lever in program history:
+  control/nz per-fold deltas vs h33 K=4096: +5.25/+2.44/+0.38/+1.34/+1.78
+  mean +2.24 WA, positive in ALL 5 folds. H2 RESOLVED: diminishing
+  returns per doubling real, but cumulative 4k->32k = +2.2 WA (triple
+  the estimate). Fold-5 control/nz 59.70/57.83 — strongest single
+  measurement of the program, beats the K4096 fusion peak on the same
+  split. Scale dominates every readout-side intervention.
+
+nz-idf INVERSION — PARTIALLY RETRACTED: folds 1-2 favored v11
+  (+0.58/+0.22) but folds 3-5 favor nz (+0.57/+0.33/+1.54); nz ahead
+  on mean (+0.33 WA/+0.88 UA). No systematic inversion — the nz
+  advantage NARROWS at fine resolution (+0.8 -> +0.3) but survives.
+  Degeneration mechanism (thin soft mass -> uniform nz document
+  frequencies) remains the plausible account of the narrowing.
+  nz-idf stays canonical at both resolutions.
+
+BALANCING — SCALE-INDEPENDENT NULL, chapter CLOSED:
+  rep-control under nz:  -0.95/+1.54/+0.06/+0.33/-0.43  mean +0.11
+  rep-control under v11: -1.38/-0.22/-1.09/-0.20/+0.62  mean -0.45
+  Inconsistent across idf flavors within single folds (fold-2 +1.54 nz
+  vs -0.22 v11 — impossible for a real mechanism). hap recall WORSE in
+  all 5 folds at 32k (rep 25/34/18/42/19 vs control 36/37/22/46/26) —
+  12-14x mass amplification cannot create minority ownership at any
+  granularity. H25 ownership-vs-mass SURVIVES every test so far;
+  H-Q1 (information weighting) and H-Q2 (allocation by construction)
+  are the only live balancing mechanisms. H2/H8-mass-family closed.
