@@ -154,3 +154,39 @@ instance) and restores stats/index from Drive automatically.
 
 **Cell 10 (GPU) — H21 v3 train-time metric edit (~10 min):** `!python metric_train_experiment.py`
 **Cell 11 (GPU) — speaker-centering causal test (~5 min):** `!python speaker_center_experiment.py`
+
+
+## Canonical pipeline (crowned Dec 19 — zero-noise validated, speaker-grouped CV)
+
+```
+WavLM-Large layer 18 frozen frame embeddings
+  -> GMM K=4096 shared-full-covariance (seed 42, checkpointed)
+  -> soft-posterior histogram encoding with precision edit:
+       sigma_inv' = sigma_inv + 0.0043 * diag(utt-level eta2^2 weights)
+  -> log1p TF x nonzero-presence IDF, L2-normalized rows
+  -> LogisticRegression C=1.0 class_weight='balanced'
+```
+IEMOCAP 6-class, session-5 test: **WA 58.10 | UA 56.80**
+(hap:33 sad:69 neu:61 ang:66 exc:55 fru:56)
+July v11 reference in identical conditions: WA 56.32 | UA 54.84.
+
+Reproduce end-to-end on a fresh instance: setup_data.py, then
+metric_edit_experiment.py (fits GMM, encodes all arms), then
+validation_experiment.py. All intermediates self-restore from Drive backups.
+
+## What the program established (Dec 18-19 audit arc)
+
+See HYPOTHESES registry (project root) for the full ledger. Headlines:
+  - input reweighting is a mathematical NO-OP in shared-full-covariance GMM
+    (exact absorption by re-estimated covariance) — correct injection is
+    precision-matrix editing at encoding time
+  - emotion information is holographic at every level (dims, clusters)
+    and speaker-entangled but speaker-universal in organization
+  - depth inverts visibility vs usability: L6 triple the Fisher signal of
+    L18 but worst accuracy; L18 wins by speaker-structure subtraction
+  - +-1.6 WA swings from idf implementation details: the pipeline noise
+    floor is chaos-driven; small deltas from single runs mean nothing
+  - temporal occupancy-change carries real signal (40% WA) but redundant
+    and calibration-fragile; positional order adds nothing
+  - every readout-side intervention measured caps under +2 WA; strong
+    pushes destroy — the frozen static representation is near fully harvested
