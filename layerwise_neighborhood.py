@@ -113,19 +113,31 @@ def main():
         return row
 
     results = {}
-    # build scan jobs: prefer same-pass extraction trees (one provenance).
-    # if our own L18 exists, it joins as row '18x' — all scan rows then
-    # share extraction provenance; no pipeline-mixing confound.
+    # build scan jobs: prefer local extraction trees (one provenance).
+    # candidates in order: fresh same-pass trees (extract_layers.py writes
+    # the July-layout path /content/extracted_features_layer{L}) — those ARE
+    # local after extraction on a fresh instance; then Drive zips.
+    # if our own L18 exists, it joins as row '18x' — scan rows then share
+    # extraction provenance; no pipeline-mixing confound.
+    def local_tree_for(layer):
+        p = Path(f'/content/extracted_features_layer{layer}/utterancewise')
+        if p.exists() and any(p.rglob('*.npy')):
+            return p
+        p2 = Path(f'/content/extracted_new/layer{layer}/utterancewise')
+        if p2.exists() and any(p2.rglob('*.npy')):
+            return p2
+        return None
+
     jobs = []
     for layer in LAYERS:
-        local_tree = Path(f'/content/extracted_new/layer{layer}/utterancewise')
-        if local_tree.exists() and any(local_tree.rglob('*.npy')):
-            jobs.append((str(layer), local_tree, 'same-pass'))
+        lt = local_tree_for(layer)
+        if lt is not None:
+            jobs.append((str(layer), lt, 'local'))
         else:
             jobs.append((str(layer), None, 'drive'))
-    local18 = Path('/content/extracted_new/layer18/utterancewise')
-    if local18.exists() and any(local18.rglob('*.npy')):
-        jobs.append(('18x', local18, 'same-pass'))
+    lt18 = local_tree_for(18)
+    if lt18 is not None:
+        jobs.append(('18x', lt18, 'local'))
 
     for layer, base, provenance in jobs:
         if base is None:
