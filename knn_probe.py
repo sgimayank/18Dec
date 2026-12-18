@@ -51,6 +51,7 @@ KMAX = max(K_GRID)
 METRICS = ['cosine', 'euclid', 'mahalanobis']
 TEST_CHUNK = 2000
 TRAIN_CHUNK = 50000
+# scaled up automatically on big-memory GPUs (A100+) in main()
 
 
 def metric_rows(preds, truth):
@@ -104,9 +105,16 @@ def main():
         print('FATAL: needs GPU (dense kNN over 1.3M x 1024)')
         sys.exit(1)
     device = 'cuda'
-    print(f'device: {torch.cuda.get_device_name(0)}')
+    global TEST_CHUNK, TRAIN_CHUNK
+    vram_gb = torch.cuda.get_device_properties(0).total_memory / 1e9
+    torch.backends.cuda.matmul.allow_tf32 = True   # A100 tensor cores: ~8x matmul
+    torch.backends.cudnn.allow_tf32 = True
+    if vram_gb > 30:
+        TEST_CHUNK, TRAIN_CHUNK = 8000, 150000
+    print(f'device: {torch.cuda.get_device_name(0)} ({vram_gb:.0f} GB) '
+          f'chunks {TEST_CHUNK}x{TRAIN_CHUNK} tf32=on')
 
-    n_workers = min(os.cpu_count() or 2, 8)
+    n_workers = min(os.cpu_count() or 2, 24)
     y = df['emotion'].values
     emo_list = sorted(set(y.tolist()))
     emo2i = {e: i for i, e in enumerate(emo_list)}
