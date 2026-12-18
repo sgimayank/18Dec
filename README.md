@@ -156,23 +156,35 @@ instance) and restores stats/index from Drive automatically.
 **Cell 11 (GPU) â€” speaker-centering causal test (~5 min):** `!python speaker_center_experiment.py`
 
 
-## Canonical pipeline (crowned Dec 19 â€” zero-noise validated, speaker-grouped CV)
+## Canonical pipeline (UPDATED Dec 20 after LOSO audit)
 
+**Surviving recipe — control + nonzero-idf:**
 ```
 WavLM-Large layer 18 frozen frame embeddings
-  -> GMM K=4096 shared-full-covariance (seed 42, checkpointed)
-  -> soft-posterior histogram encoding with precision edit:
-       sigma_inv' = sigma_inv + 0.0043 * diag(utt-level eta2^2 weights)
+  -> GMM K=4096 shared-full-covariance (seed 42, random init)
+  -> soft-posterior histogram encoding (NO precision edit)
   -> log1p TF x nonzero-presence IDF, L2-normalized rows
   -> LogisticRegression C=1.0 class_weight='balanced'
 ```
-IEMOCAP 6-class, session-5 test: **WA 58.10 | UA 56.80**
-(hap:33 sad:69 neu:61 ang:66 exc:55 fru:56)
-July v11 reference in identical conditions: WA 56.32 | UA 54.84.
+**5-fold LOSO (literature-comparable): WA 55.02 | UA 56.05**
+July v11 reference in identical LOSO conditions: WA 54.20 | UA 54.61.
+Single-split session-5 reference: WA 57.92 | UA 57.34 (fold-5 of LOSO run).
 
-Reproduce end-to-end on a fresh instance: setup_data.py, then
-metric_edit_experiment.py (fits GMM, encodes all arms), then
-validation_experiment.py. All intermediates self-restore from Drive backups.
+**Downgraded:** the Dec-19 crowned recipe (metric-edit encoding dose 0.03
++ nz-idf, WA 58.10 session-5) does NOT survive leave-one-session-out:
+metric-minus-control deltas per fold -0.29/+0.44/-0.19/-0.33/-0.74,
+mean -0.22 WA. Pre-registered reading: inconsistent sign => split-specific
+luck; effect magnitude deflates to ~zero. The nz-idf half survives robustly
+(positive in all 10 arm x fold comparisons, mean +0.8 WA). Historical
+record of the crowning retained in the HYPOTHESES registry.
+
+Dominant measurement of the LOSO audit: session difficulty varies ~7 WA
+points (S1 ~51 vs S5 ~58) — split choice is the largest variable in the
+entire pipeline, an order of magnitude beyond any readout effect.
+
+Fold-specific GMM checkpoints (tied-full-cov, seed 42, per-fold train
+sessions only) saved at Drive h33_loso/gmm_Session{1..5}.pt (~21 MB
+each) — reusable without refitting.
 
 ## What the program established (Dec 18-19 audit arc)
 
