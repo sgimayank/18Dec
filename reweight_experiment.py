@@ -137,7 +137,7 @@ class TorchGMMv3:
     """Tied-full-covariance GMM with chunked EM — verbatim July pipeline math."""
     def __init__(self, n_components, dim=1024, n_iter=100, tol=1e-4, device='cuda',
                  var_floor=1e-4, prune_threshold=0.0, chunk_size=200000,
-                 init_method='kmeans', temperature=1.0, seed=None):
+                 init_method='kmeans', temperature=1.0, seed=None, precision_add=None):
         self.n_components = n_components
         self.dim = dim
         self.n_iter = n_iter
@@ -149,12 +149,20 @@ class TorchGMMv3:
         self.init_method = init_method
         self.temperature = temperature
         self.seed = SEED if seed is None else seed
+        # optional [D] diagonal added to sigma_inv after every covariance
+        # (re)estimation — cannot be absorbed because input is never rescaled
+        self.precision_add = precision_add
         self.mu = None
         self.log_pi = None
         self.sigma = None
         self.sigma_inv = None
         self.chol = None
         self.log_det_sigma = None
+
+    def _apply_precision_edit(self):
+        if self.precision_add is not None:
+            pa = self.precision_add.to(self.device).float()
+            self.sigma_inv = self.sigma_inv + torch.diag(pa)
 
     def _kmeans_init(self, data_np):
         from sklearn.cluster import MiniBatchKMeans
@@ -191,6 +199,7 @@ class TorchGMMv3:
         self.sigma_inv = eigvecs * (1.0 / eigvals_clipped).unsqueeze(0) @ eigvecs.T
         self.log_det_sigma = eigvals_clipped.log().sum().item()
         self.chol = None
+        self._apply_precision_edit()
 
     def fit(self, data_np, verbose=True):
         N, D = data_np.shape
@@ -222,6 +231,7 @@ class TorchGMMv3:
         self.sigma_inv = eigvecs * (1.0 / eigvals_clipped).unsqueeze(0) @ eigvecs.T
         self.log_det_sigma = eigvals_clipped.log().sum().item()
         self.chol = None
+        self._apply_precision_edit()
 
         if verbose:
             print(f"    [DIAG] eigval range: [{eigvals.min().item():.6g}, {eigvals.max().item():.6g}]")
