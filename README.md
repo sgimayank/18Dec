@@ -78,3 +78,28 @@ Requires cells 1-4 completed in the same runtime (embeddings + index +
 utterance_stats). Results stream per arm, checkpoint after each arm,
 back up to Drive/h21_reweight. Compares against the validated 57.36% WA
 baseline at K=4096.
+
+**Cell 6 (CPU instance) — journal-grade analysis bundle (~5-10 min, no downloads):**
+
+```python
+!git -C /content/h20_repo pull --ff-only
+%cd /content/h20_repo
+!python journal_analysis.py
+```
+
+Produces `/content/h20_outputs/journal/` (+ Drive backup): 8 publication
+figures (PNG+PDF, 300dpi), CSV tables, and an auto-generated RESULTS.md
+with every number. Includes the dimensional anatomy (which emotion pairs
+each top dimension separates), the arousal/valence circumplex test, and
+the cross-speaker geometry consistency matrix.
+
+**Cell 7 (CPU instance) — cross-layer Fisher analysis (~45-60 min incl. downloads):**
+
+```python
+!python layerwise_fisher.py
+```
+
+THE why-does-L18-win experiment: downloads layers 6/12/24 (~24 GB),
+computes Fisher spectra per layer, compares how much emotion signal each
+layer exposes and how concentrated it is. Checkpoints per layer — safe to
+interrupt and rerun.
