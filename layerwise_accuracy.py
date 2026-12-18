@@ -37,6 +37,7 @@ from reweight_experiment import (
     VAR_FLOOR, CHUNK_SIZE, INIT_METHOD, TEMPERATURE, EMOTIONS6,
     OUT_DIR, DRIVE_BACKUP, SEED,
 )
+from layerwise_fisher import ensure_layer
 
 RESULTS_DIR = Path('/content/h22_layerwise')
 LAYERS = [6, 12, 18, 24]
@@ -161,7 +162,17 @@ def main():
                 results[layer] = pickle.load(f)
             print(f'layer {layer}: cached WA {results[layer]["WA"]:.2f}')
             continue
-        print(f'\nlayer {layer}: fitting frozen v11 pipeline...')
+        # self-sufficient on fresh instances: download+extract if missing
+        try:
+            from google.colab import drive
+            if not Path('/content/drive/MyDrive').exists():
+                drive.mount('/content/drive')
+        except Exception:
+            pass
+        print(f'\nlayer {layer}: ensuring files, then fitting frozen v11 pipeline...')
+        if ensure_layer(layer) is None:
+            print(f'  layer {layer}: unavailable — skipped')
+            continue
         tl = time.time()
         res = run_layer(layer, df, device, n_workers)
         if res is not None:
