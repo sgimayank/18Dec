@@ -41,7 +41,7 @@ RESULTS_DIR = Path('/content/h38_knnfusion')
 KUSE = 100
 KMAX = 1000          # compute deeper neighborhoods once, slice as needed
 TRAIN_CHUNK = 50000
-ALPHAS = [0.0, 0.1, 0.2, 0.3, 1.0]
+ALPHAS = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0]
 
 
 def topk_excluding(query, base, kmax, span_lo, span_hi):
