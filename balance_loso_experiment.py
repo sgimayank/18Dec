@@ -48,7 +48,7 @@ from reweight_experiment import (
 from loso_experiment import tfidf_nz, metric_rows
 
 # smaller chunks than loso: synthetic-arm slabs reach ~9 GB and EM
-# temporaries scale with chunk x K — 12000 keeps T4 (15 GB) safe.
+# temporaries scale with chunk x K - 12000 keeps T4 (15 GB) safe.
 # mathematically exact: chunking does not change EM results.
 
 RESULTS_DIR = Path('/content/h34_balance')
