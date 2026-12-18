@@ -181,7 +181,6 @@ def main():
     vocab_pairs = sorted(uniq_pairs[uniq_cnts >= MIN_COUNT].tolist())
     vocab = {p: j for j, p in enumerate(vocab_pairs)}
     V = len(vocab)
-    n_observed = len(train_pair_counts)
     print(f'  bigram vocabulary: {V:,} (of {n_observed:,} observed in train, min count {MIN_COUNT})')
 
     # sparse bigram count matrix
