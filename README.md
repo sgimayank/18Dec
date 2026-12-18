@@ -103,3 +103,35 @@ THE why-does-L18-win experiment: downloads layers 6/12/24 (~24 GB),
 computes Fisher spectra per layer, compares how much emotion signal each
 layer exposes and how concentrated it is. Checkpoints per layer — safe to
 interrupt and rerun.
+
+**VALIDATED fresh-instance sequence (works — Drive mount MUST be in the
+notebook cell, not inside !python):**
+
+```python
+import os
+from google.colab import drive
+drive.mount('/content/drive')
+
+if not os.path.exists('/content/h20_repo'):
+    !git clone https://github.com/sgimayank/18Dec.git /content/h20_repo
+else:
+    !git -C /content/h20_repo pull --ff-only
+
+!mkdir -p /content/h20_outputs
+%cd /content/h20_repo
+!python setup_data.py        # only needed if embeddings missing on this instance
+!python layerwise_fisher.py  # or journal_analysis.py / reweight experiment
+```
+
+**Cell 8 (GPU instance) — multi-seed decisive replication (~15-20 min):**
+
+```python
+!python reweight_seeds.py
+```
+
+Runs A0 (control) and A3 (utt alpha=2.0) across 3 independent GMM seeds,
+paired by seed. Pre-registered verdict: if the hap/UA advantage of A3
+replicates in >=2/3 seeds, the reweighting effect is real; if signs flip,
+the single-seed sweep differences were noise. All histograms are saved to
+Drive (`h21_reweight/hists/`) so downstream classifier analyses never
+need to refit.

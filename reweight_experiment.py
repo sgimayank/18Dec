@@ -137,7 +137,7 @@ class TorchGMMv3:
     """Tied-full-covariance GMM with chunked EM — verbatim July pipeline math."""
     def __init__(self, n_components, dim=1024, n_iter=100, tol=1e-4, device='cuda',
                  var_floor=1e-4, prune_threshold=0.0, chunk_size=200000,
-                 init_method='kmeans', temperature=1.0):
+                 init_method='kmeans', temperature=1.0, seed=None):
         self.n_components = n_components
         self.dim = dim
         self.n_iter = n_iter
@@ -148,6 +148,7 @@ class TorchGMMv3:
         self.chunk_size = chunk_size
         self.init_method = init_method
         self.temperature = temperature
+        self.seed = SEED if seed is None else seed
         self.mu = None
         self.log_pi = None
         self.sigma = None
@@ -159,12 +160,12 @@ class TorchGMMv3:
         from sklearn.cluster import MiniBatchKMeans
         K = self.n_components
         km = MiniBatchKMeans(n_clusters=K, batch_size=min(8192, data_np.shape[0]),
-                             n_init=1, max_iter=20, random_state=SEED)
+                             n_init=1, max_iter=20, random_state=self.seed)
         km.fit(data_np)
         self.mu = torch.from_numpy(km.cluster_centers_).float().to(self.device)
 
     def _random_init(self, data):
-        torch.manual_seed(SEED)
+        torch.manual_seed(self.seed)
         N = data.shape[0]
         idx = torch.randperm(N, device=self.device)[:self.n_components]
         self.mu = data[idx].clone()
