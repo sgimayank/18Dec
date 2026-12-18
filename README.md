@@ -151,3 +151,6 @@ covariance estimation. Control arm lam=0 must reproduce A0 (~56.32 WA).
 Dose-response in ANY direction is informative — unlike v1, this channel
 is live. Requires embeddings present (run setup_data.py first on a fresh
 instance) and restores stats/index from Drive automatically.
+
+**Cell 10 (GPU) — H21 v3 train-time metric edit (~10 min):** `!python metric_train_experiment.py`
+**Cell 11 (GPU) — speaker-centering causal test (~5 min):** `!python speaker_center_experiment.py`
