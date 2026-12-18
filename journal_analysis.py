@@ -52,6 +52,26 @@ def save_fig(fig, name):
 
 
 def load_all():
+    # self-sufficiency on a fresh instance: restore inputs from Drive backup
+    try:
+        from google.colab import drive
+        if not Path('/content/drive/MyDrive').exists():
+            drive.mount('/content/drive')
+    except Exception:
+        pass
+    backup = Path('/content/drive/MyDrive/h20_outputs')
+    for needed in ('fisher_results.pkl', 'utterance_stats_train.npz'):
+        dst = OUT_DIR / needed
+        if not dst.exists():
+            src = backup / needed
+            if src.exists():
+                OUT_DIR.mkdir(parents=True, exist_ok=True)
+                print(f'restoring {needed} from Drive backup...')
+                shutil.copy(src, dst)
+            else:
+                raise RuntimeError(
+                    f'{needed} missing locally AND in Drive backup — '
+                    f'run setup_data.py + fisher_analysis.py first')
     with open(OUT_DIR / 'fisher_results.pkl', 'rb') as f:
         R = pickle.load(f)
     z = np.load(OUT_DIR / 'utterance_stats_train.npz', allow_pickle=True)

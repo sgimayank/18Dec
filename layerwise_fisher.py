@@ -199,6 +199,28 @@ def main():
     n_workers = min(os.cpu_count() or 2, 8)
     print(f'layerwise Fisher — {n_workers} workers')
 
+    # ── self-sufficiency on a fresh instance: mount Drive, restore inputs
+    #    from the backup (utterance_index.pkl / fisher_results.pkl live in
+    #    My Drive/h20_outputs/ after any completed fisher_analysis run)
+    try:
+        from google.colab import drive
+        if not Path('/content/drive/MyDrive').exists():
+            drive.mount('/content/drive')
+    except Exception:
+        pass
+    backup = Path('/content/drive/MyDrive/h20_outputs')
+    for needed in ('utterance_index.pkl', 'fisher_results.pkl'):
+        dst = OUT_DIR / needed
+        if not dst.exists():
+            src = backup / needed
+            if src.exists():
+                OUT_DIR.mkdir(parents=True, exist_ok=True)
+                print(f'restoring {needed} from Drive backup...')
+                shutil.copy(src, dst)
+            else:
+                raise RuntimeError(
+                    f'{needed} missing locally AND in Drive backup — '
+                    f'run setup_data.py + build_index.py + fisher_analysis.py first')
     with open(OUT_DIR / 'utterance_index.pkl', 'rb') as f:
         df = pickle.load(f)
 
