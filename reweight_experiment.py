@@ -164,6 +164,17 @@ class TorchGMMv3:
             pa = self.precision_add.to(self.device).float()
             self.sigma_inv = self.sigma_inv + torch.diag(pa)
 
+    def state(self):
+        return {'mu': self.mu, 'log_pi': self.log_pi, 'sigma_inv': self.sigma_inv,
+                'log_det_sigma': self.log_det_sigma, 'n_components': self.n_components,
+                'dim': self.dim, 'temperature': self.temperature}
+
+    def load_state(self, state):
+        self.mu = state['mu'].to(self.device)
+        self.log_pi = state['log_pi'].to(self.device)
+        self.sigma_inv = state['sigma_inv'].to(self.device)
+        self.log_det_sigma = state['log_det_sigma']
+
     def _kmeans_init(self, data_np):
         from sklearn.cluster import MiniBatchKMeans
         K = self.n_components
