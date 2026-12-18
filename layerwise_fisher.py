@@ -206,8 +206,13 @@ def main():
         from google.colab import drive
         if not Path('/content/drive/MyDrive').exists():
             drive.mount('/content/drive')
-    except Exception:
-        pass
+    except Exception as e:
+        print(f'WARNING: Drive mount attempt raised: {e}')
+        print('  (if running via !python, mount Drive in a separate notebook cell first:')
+        print('   from google.colab import drive; drive.mount("/content/drive"))')
+    if not Path('/content/drive/MyDrive').exists():
+        print('WARNING: /content/drive/MyDrive not visible — Drive is NOT mounted.')
+        print('  mount it in a notebook cell first, then rerun this script.')
     backup = Path('/content/drive/MyDrive/h20_outputs')
     for needed in ('utterance_index.pkl', 'fisher_results.pkl'):
         dst = OUT_DIR / needed
@@ -218,6 +223,12 @@ def main():
                 print(f'restoring {needed} from Drive backup...')
                 shutil.copy(src, dst)
             else:
+                print('DIAGNOSTICS:')
+                print(f'  /content/drive exists: {Path("/content/drive").exists()}')
+                print(f'  MyDrive exists: {Path("/content/drive/MyDrive").exists()}')
+                print(f'  backup folder exists: {backup.exists()}')
+                if backup.exists():
+                    print(f'  backup contents: {[p.name for p in backup.iterdir()][:20]}')
                 raise RuntimeError(
                     f'{needed} missing locally AND in Drive backup — '
                     f'run setup_data.py + build_index.py + fisher_analysis.py first')
