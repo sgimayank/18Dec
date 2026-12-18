@@ -240,3 +240,59 @@ variance, 300 pseudo-utterances):
 - the max-statistic permutation null flagged EXACTLY the 5 planted dims
 - speaker-consistency null correctly showed no excess agreement when none
   was planted
+
+---
+
+## 10. H21 reweight experiment — Fisher-weighted geometry (reweight_experiment.py)
+
+### Question
+Does reweighting embedding dimensions by their Fisher importance BEFORE
+clustering improve the downstream GMM-BoW pipeline accuracy?
+
+### Exact design
+- Weight vector: `w_d = (eta2_d)^alpha`, normalized to mean-square 1
+  (`sum(w²) = 1024`) so overall vector scale — and therefore covariance
+  magnitudes and all numerical hyperparameters — stays comparable across
+  arms. Only RELATIVE weights matter geometrically.
+- eta2 source: computed from `utterance_stats_train.npz` (train-only,
+  leakage-safe). Two variants compared: utterance-level (duration-neutral,
+  primary) and frame-level.
+- Arms:
+
+| arm | weight source | alpha | role |
+|-----|--------------|-------|------|
+| A0 | utterance | 0.0 | CONTROL — uniform weights = exact baseline replication |
+| A1 | utterance | 0.5 | gentle reweighting |
+| A2 | utterance | 1.0 | strong reweighting |
+| A3 | utterance | 2.0 | very strong — expected to over-amplify (registered prediction P2) |
+| A4 | frame | 1.0 | weight-source comparison |
+
+- Pipeline: VERBATIM July v11 math (TorchGMMv3 tied full covariance,
+  eigenvalue-clipped M-step, x-transpose-Sigma-inverse-mu bug fix included;
+  log1p TF-IDF, presence threshold 0.5, train-only smoothed IDF, L2 rows;
+  sklearn LR C=1.0 class_weight=balanced). K=4096, random init, EM 25 iters,
+  ALL train frames, train S1-4 / test S5. Seed 42 everywhere.
+- Baseline to beat: WA 57.36% / UA 55.85% (validated July number at this
+  exact configuration). A0 replicates it — deviation of A0 from 57.36 is the
+  replication-validity check.
+- Pre-registered predictions: P1 hap/exc recall improves first if the idea
+  works; P2 alpha=2 hurts; P3 expected positive gain +1..+3 WA;
+  P4 no effect at any alpha = strong negative result (geometry was never
+  the bottleneck).
+
+### Memory design (two-pass, bounded)
+Train utterances are loaded into one preallocated slab (frame counts known
+from the index — no concatenation copies), GMM is fit, train rows are
+encoded directly from slab slices, slab is freed, THEN test utterances are
+loaded/encoded. Peak RAM ≈ slab (5.4 GB) + small temporaries — safe even on
+12 GB runtimes, trivially safe on the 53 GB target runtime.
+
+### Checkpointing
+Results pickle is rewritten after EVERY arm, so a crash mid-sweep loses at
+most the in-flight arm. Everything backs up to Drive/h21_reweight.
+
+### Pre-run validation performed locally
+- weight math: alpha=0 returns exactly ones; mean-square normalized to 1
+- TorchGMMv3 CPU smoke test: log-likelihood monotonically increases and
+  converges on synthetic 3-cluster data; posteriors row-normalized and
+  sharp on cluster members; tfidf rows L2-normalized

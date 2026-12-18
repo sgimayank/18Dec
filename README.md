@@ -65,3 +65,16 @@ print('speaker consistency:', R.get('speaker_consistency'))
 | `build_index.py` | utterance index pickle + 6–14-utterance duration groups |
 | `fisher_analysis.py` | parallel Fisher: global / speakerwise / groupwise / chunkwise / bandwise |
 | `METHODS.md` | exact method specification + interpretation decisions |
+
+**Cell 5 (GPU runtime — L4) — the H21 reweight experiment (~30-60 min for 5 arms):**
+
+```python
+!git -C /content/h20_repo pull --ff-only
+%cd /content/h20_repo
+!python reweight_experiment.py
+```
+
+Requires cells 1-4 completed in the same runtime (embeddings + index +
+utterance_stats). Results stream per arm, checkpoint after each arm,
+back up to Drive/h21_reweight. Compares against the validated 57.36% WA
+baseline at K=4096.
