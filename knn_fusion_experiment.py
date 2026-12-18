@@ -310,11 +310,44 @@ def main():
         if c.exists():
             bow_cache = c
             break
-    if bow_cache is None:
-        print('BOW counts cache missing (h35_bigram/encoding_cache.npz) — run bigram_probe first')
-    else:
+    if bow_cache is not None:
         z = np.load(bow_cache, allow_pickle=True)
         soft_counts = z['soft_counts']
+    else:
+        print('BOW cache missing — re-encoding soft counts locally (~3 min on A100)')
+        from reweight_experiment import TorchGMMv3, K, EM_ITER, VAR_FLOOR, INIT_METHOD, TEMPERATURE
+        gmm = TorchGMMv3(n_components=K, dim=DIMS, n_iter=EM_ITER, device=device,
+                         var_floor=VAR_FLOOR, chunk_size=25000,
+                         init_method=INIT_METHOD, temperature=TEMPERATURE)
+        gloaded = False
+        for gc in [Path('/content/drive/MyDrive/h25_temporal/gmm_control_k4096.pt'),
+                   Path('/content/drive/MyDrive/h33_loso/gmm_Session5.pt')]:
+            if gc.exists():
+                gmm.load_state(torch.load(gc, map_location=device, weights_only=False))
+                print(f'  GMM from {gc}')
+                gloaded = True
+                break
+        if gloaded:
+            n_all = len(df)
+            soft_counts = np.zeros((n_all, K), dtype=np.float32)
+            for i in range(len(train_idx)):
+                s, e = offsets[i], offsets[i + 1]
+                P = gmm.predict_proba(slab[s:e])
+                soft_counts[train_idx[i]] = P.sum(axis=0)
+            test_paths2 = [df.iloc[i]['npy_path'] for i in test_idx]
+            test_arrs3 = load_weighted(test_paths2, ones, n_workers)
+            for i, a in enumerate(test_arrs3):
+                if a is not None:
+                    P = gmm.predict_proba(a)
+                    soft_counts[test_idx[i]] = P.sum(axis=0)
+            del test_arrs3
+            np.savez(RESULTS_DIR / 'encoding_cache.npz', soft_counts=soft_counts)
+            print('  soft counts encoded')
+        else:
+            soft_counts = None
+            print('  no GMM checkpoint anywhere — fusion section skipped')
+
+    if soft_counts is not None:
         Xbow = tfidf_nz(soft_counts, train_idx)
         clf = LogisticRegression(max_iter=1000, C=1.0, class_weight='balanced',
                                  random_state=SEED, n_jobs=-1)
