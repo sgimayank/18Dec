@@ -1,204 +1,251 @@
-# 18Dec — H20 Fisher Dimension Analysis (WavLM-Large L18 / IEMOCAP)
+# 18Dec — WavLM-Large BoW Emotion Recognition Program
 
-Tests hypothesis **H20**: *variance ≠ relevance* — the dimensions of the
-1024-dim WavLM embedding that carry emotion are the ones that are **stable
-within an emotion but shift between emotions** (Fisher ratio), not
-necessarily the high-variance ones.
+Frozen WavLM-Large layer-18 frame embeddings -> GMM bag-of-words -> TF-IDF
+-> logistic regression on IEMOCAP (6-class). This README is the program-level
+document: canonical recipe, complete results ledger, run instructions.
+Hypothesis registry (project root): HYPOTHESES_WavLM_BoW_Dec18.txt.
+Method spec for the Fisher analyses: METHODS.md.
 
-Full method spec: see **METHODS.md**. Hypothesis registry:
-`HYPOTHESES_WavLM_BoW_Dec18.txt` (H17–H20).
+================================================================
+CANONICAL PIPELINE (validated, LOSO-audited)
+================================================================
 
-## Run on Google Colab — copy-paste cells
+    WavLM-Large layer 18 frozen frame embeddings
+      -> GMM K=4096 shared-full-covariance (seed 42, random init)
+      -> soft-posterior histogram encoding (NO precision edit)
+      -> log1p TF x nonzero-presence IDF, L2-normalized rows
+      -> LogisticRegression C=1.0 class_weight='balanced'
 
-**Cell 1 — clone (or update) + setup data (~10 min first time, CPU runtime is fine):**
+5-fold LOSO at K=4096: WA 55.02 | UA 56.05
+July v11-idf reference in identical LOSO conditions: WA 54.20 | UA 54.61
+Single-split session-5 reference: WA 57.92 | UA 57.34 (LOSO fold-5 row)
 
-```python
-import os
-if not os.path.exists('/content/h20_repo'):
-    !git clone https://github.com/sgimayank/18Dec.git /content/h20_repo
-else:
-    !git -C /content/h20_repo pull --ff-only
-%cd /content/h20_repo
-!python setup_data.py
-```
+Canonical split (all experiments unless stated): train sessions 1-4,
+test session 5. 6-class vocabulary {ang, exc, fru, hap, neu, sad};
+7,433 utterances (train 5,810 / test 1,623); 1,330,143 train frames.
 
-**Cell 2 — build utterance index + duration groups (~2 min):**
+================================================================
+RESULTS LEDGER — every measurement, with validation status
+================================================================
 
-```python
-!python build_index.py
-```
+Validation tiers:
+  [LOSO]      replicated across session rotations = program-grade evidence
+  [SPLIT]     single session-5 split = provisional until rotated
+  [NULL]      measured, no effect beyond noise
+  [REFUTED]   measured, contradicts the hypothesis
 
-**Cell 3 — parallel Fisher analysis (~15-25 min on free CPU runtime):**
+----------------------------------------------------------------
+1. THE LOSO AUDIT (h33, complete) — [LOSO]
+----------------------------------------------------------------
+nz-idf vs v11-idf: nz wins in ALL 10 arm x fold comparisons, mean +0.8 WA.
+  The one solidly validated readout upgrade at K=4096.
+Metric-edit encoding (the Dec-19 "58.10 crown"): fold deltas
+  -0.29/+0.44/-0.19/-0.33/-0.74, mean -0.22 WA. DEFLATED — split-specific
+  luck. Pre-registered reading: inconsistent sign => deflate to zero.
+Session difficulty dominates: fold WA ranges ~51 (S1) to ~58 (S5) —
+  a ~7-point swing, an order of magnitude beyond any readout effect.
+  Every single-split number in the literature is mostly split luck.
+Open caveat: fold-5 control/nz reads 57.92 vs December canonical 56.32 —
+  likely chunk-size numerics (fold GMMs fit at chunk 25k vs original ~97k;
+  chaotic EM trajectories). Never resolved; cheap check available.
+Fold GMMs checkpointed: Drive h33_loso/gmm_Session{1..5}.pt (~21 MB each).
 
-```python
-!python fisher_analysis.py
-```
+----------------------------------------------------------------
+2. SCALE: K=32768 LOSO (h36/balance32k control arm, folds 1-3 so far)
+----------------------------------------------------------------
+control/nz per fold: 56.52 / 58.78 / 54.94
+  vs K=4096 control/nz:      51.27 / 56.34 / 54.56
+  deltas:                    +5.25 / +2.44 / +0.38   (mean +2.7 so far)
+Largest single validated lever in program history; the gain concentrates
+in the hardest fold. Fold-2 control/v11: 59.00 WA / 60.83 UA — highest
+LOSO fold measurement ever recorded in the program. Folds 4-5 pending.
 
-**Cell 4 (optional) — inspect results interactively:**
+nz-idf INVERSION at K=32768: v11 beats nz in folds 1-2
+  (57.10 vs 56.52; 59.00 vs 58.78), nz wins fold 3 (54.94 vs 54.37).
+  Mechanistic hypothesis: at 32k bins, soft mass spreads so thin that
+  nearly every bin is nonzero in nearly every utterance — nonzero-idf
+  document frequencies degenerate toward uniform (nz-idf quietly stops
+  being an idf), while the >=0.5 presence threshold of v11 retains
+  discriminative structure. IDF choice is resolution-dependent.
+  Decisive cheap test pending (all counts cached).
 
-```python
-import pickle
-import numpy as np
+----------------------------------------------------------------
+3. CLASS-BALANCED CODEBOOKS — [NULL at K=4096; inconsistent at K=32768]
+----------------------------------------------------------------
+K=4096 LOSO (h34, complete): rep/nz mean 55.11 vs control 55.02
+  (deltas +0.09 mean, signs +/-/-/+/-); syn/nz 54.96. NULL both arms.
+  Synthetic centroids contract the eigval spectrum (~10000 vs ~12100) —
+  off-manifold blur, as predicted. Fold-1 rep +1.97 did not replicate.
+K=32768 partial: rep-control (nz) fold1 -0.95, fold2 +1.54 BUT same-fold
+  v11 -0.22 (internally inconsistent — mechanism cannot depend on idf
+  flavor), fold3 +0.06. Noise pattern. Folds 4-5 pending.
+Mechanistic interpretation (the ownership-vs-mass hypothesis): minority
+  frames live in acoustically SHARED regions; amplifying their mass spawns
+  clusters that serve whoever lives there. Mass cannot create ownership.
+  See H25/H-Q2 in the registry.
 
-with open('/content/h20_outputs/fisher_results.pkl', 'rb') as f:
-    R = pickle.load(f)
+----------------------------------------------------------------
+4. BIGRAM PROBE — order is fully redundant with occupancy [SPLIT, decisive]
+----------------------------------------------------------------
+RLE-collapsed cluster sequences; median collapsed length 132 (~181 raw
+frames — heavy churn at 50fps); vocab 33,401 bigrams (min count 5).
+  unigram tf-idf:        WA 57.92 / UA 57.34  (replicates canonical)
+  bigram alone:          WA 50.28             (order info is ABUNDANT)
+  uni + bi concatenated: WA 57.67             (delta -0.25 vs unigram)
+Pre-registered threshold +0.5 not met: positional order adds NOTHING once
+occupancy is known — same-information redundancy, not absence of order
+information. Kills transformer-over-cluster-IDs at this granularity.
+Consistent with the kNN finding: emotion lives in WHERE frames sit on
+the manifold, not the ORDER they visit those places.
 
-F = R['train']['global_F']
-top = np.argsort(F)[::-1][:20]
-print('top-20 emotion dimensions:', [(int(d), round(float(F[d]),1)) for d in top])
-print('speaker consistency:', R.get('speaker_consistency'))
-```
+----------------------------------------------------------------
+5. THE kNN NEIGHBORHOOD CHANNEL [SPLIT — LOSO validation in flight]
+----------------------------------------------------------------
+Frame-level neighbor voting, zero training: test frame -> k nearest train
+frames (cosine) -> vote with neighbor utterance labels, class-base-rate
+corrected, same-utterance exclusion for train-side.
+  cosine/classcorr k=100: WA 53.23 / UA 52.95 — with NO GMM, NO training.
+  k-curve monotone decreasing (peak at smallest k tested) — genuine local
+  structure exists. Mahalanobis voting degenerates at large k (all->sad):
+  whitening amplifies noise directions.
+Top-2 accuracy 76.46%: exc 91.1, hap 86.5, fru 81.2, neu 79.3, ang 57.6,
+  sad 53.5. kNN errors are near-misses (ideal fusion profile) EXCEPT
+  sad/ang, whose errors are categorical not marginal.
+knn6 (6-dim pooled vote shares) through small sklearn MLP:
+  WA 57.30 / UA 53.96 — six numbers match the entire 4096-dim pipeline.
+  LR on identical knn6 inputs: 53.60 — nonlinearity adds +3.7 (real
+  nonlinear geometry in vote space). pooled1024+MLP alone: 53.23.
+Gated late fusion alpha*knn_votes + (1-alpha)*BoW-canonical, full curve:
+  a=0.0  56.25/54.95   a=0.1  56.56   a=0.2  56.62   a=0.3  56.93
+  a=0.4  57.42/56.08   a=0.5  57.49/56.17   a=0.6  57.30/56.26
+  a=0.8  56.44         a=1.0  53.23/52.95
+  Textbook complementarity: smooth unimodal interior peak, UA rises with
+  WA, per-class redistribution (sad/neu/ang improve, exc erodes —
+  channels disagree about the STRUCTURE of emotion, not just noise).
+  Peak +1.24 WA over canonical. Flat peak a in [0.4,0.6].
+  The fusion edge over knn6+MLP is entirely UA (56.26 vs 53.96) —
+  BoW keeps minority-class balance; both channels load-bearing.
+STATUS: single split, alpha grid partly test-selected — PROVISIONAL.
+  fusion_loso.py (5 folds, fixed alpha grid {0,0.35,0.5,0.65,1.0},
+  per-fold leakage-exact votes, h33 fold-GMMs reused) is the deciding
+  experiment — IN FLIGHT at time of writing.
 
-## Requirements
+----------------------------------------------------------------
+6. GEOMETRY-OF-CLUSTERS PROBES [SPLIT]
+----------------------------------------------------------------
+Per-dimension Fisher pruning (K=4096): full 55.87 | 341 dims 56.88 |
+  170 dims 56.58 | 85 dims 55.11. Pruning null-to-harmful; holography
+  quantified (~1/3 of dimensions carry independent-ish Fisher bits).
+k-median emotion representatives: full vocab 55.31 | k=1 50.50 | k=4 54.22.
+  Clusters are acoustic clouds; per-class median positions are lossy.
+Speaker-centering (mean removal): 52.37 vs control 55.87 — REMOVING the
+  speaker mean destroys emotion information (entanglement is load-bearing).
 
-- The layer-18 zips must exist in *your* Google Drive at
-  `My Drive/wavlmLarge_results/multi_layer_embeddings/layer18/`
-  (they are **not** the gdown single-layer IDs — those are layer 24).
-- Runtime: CPU-only is correct for this analysis. No GPU needed.
-  (GPU becomes relevant only later, for the GMM re-clustering validation.)
+----------------------------------------------------------------
+7. THE DECEMBER AUDIT ARC (Dec 18-19, all in registry)
+----------------------------------------------------------------
+  - input reweighting is a mathematical NO-OP in shared-full-covariance
+    GMM (exact absorption); correct injection = precision-matrix editing
+    at encoding time — but that edit does NOT survive LOSO (ledger item 1)
+  - emotion information holographic at every level (dims, clusters),
+    speaker-entangled but speaker-universal in organization
+  - depth inverts visibility vs usability (H22): L6 triple the Fisher
+    signal of L18 but worst accuracy; L18 wins by speaker subtraction
+  - +-1.6 WA swings from idf implementation details: noise floor is
+    chaos-driven; small single-run deltas mean nothing
+  - temporal occupancy-change carries real signal (40% WA) but is
+    redundant and calibration-fragile; positional order adds nothing
+  - every readout-side intervention caps under +2 WA; strong pushes
+    destroy — the frozen static representation is near fully harvested
+    AT THIS RESOLUTION (scale is the exception — ledger item 2)
 
-## Files
+----------------------------------------------------------------
+8. DESIGNED, NOT YET BUILT (the H-Q series — see registry)
+----------------------------------------------------------------
+  H-Q1 information-weighted fitting: weight frames in the GMM fit by
+       per-frame emotion information (kNN vote confidence, leakage-exact)
+  H-Q2 guaranteed allocation: per-class sub-codebooks concatenated —
+       ownership by construction, not mass (systematic version of H8)
+  H-Q3 duration normalization (H9): weight frames by 1/utterance-length
 
-| file | role |
-|------|------|
-| `setup_data.py` | Drive mount, layer-18 download/extract, ground truth, verification |
-| `build_index.py` | utterance index pickle + 6–14-utterance duration groups |
-| `fisher_analysis.py` | parallel Fisher: global / speakerwise / groupwise / chunkwise / bandwise |
-| `METHODS.md` | exact method specification + interpretation decisions |
+================================================================
+IN FLIGHT / STATUS UNKNOWN
+================================================================
+  fusion_loso.py        — pushed 4c3b9a5, running/queued on user A100
+  balance32k folds 4-5  — folds 1-3 analyzed above; remainder pending
+  layer scan L16/17/19/20 (h30_layerhood) — never reported
+  bestk_experiment.py K=32768 single split (L4 instance) — never reported
 
-**Cell 5 (GPU runtime — L4) — the H21 reweight experiment (~30-60 min for 5 arms):**
+================================================================
+MEASUREMENT DISCIPLINE (the program's rules)
+================================================================
+  - pre-registration: readings written before results land
+  - noise band: ~+-1.6-2 WA for single-split implementation perturbations;
+    single deltas inside the band mean nothing
+  - inconsistent sign across folds => deflate to zero
+  - single-split results are provisional until LOSO
+  - zero-noise comparisons (same fit, same seed, same encode) are the only
+    exact measurements; cross-fit comparisons carry EM trajectory jitter
+  - random-repetition sampling injects avoidable variance — fractional
+    deterministic weighting is the correct instrument (user correction,
+    Dec-21); multi-seed averaging for final claims pending implementation
 
-```python
-!git -C /content/h20_repo pull --ff-only
-%cd /content/h20_repo
-!python reweight_experiment.py
-```
+================================================================
+RUN INSTRUCTIONS (Colab)
+================================================================
 
-Requires cells 1-4 completed in the same runtime (embeddings + index +
-utterance_stats). Results stream per arm, checkpoint after each arm,
-back up to Drive/h21_reweight. Compares against the validated 57.36% WA
-baseline at K=4096.
+Fresh-instance validated sequence — Drive mount MUST be in the notebook
+cell, not inside !python:
 
-**Cell 6 (CPU instance) — journal-grade analysis bundle (~5-10 min, no downloads):**
+    import os
+    from google.colab import drive
+    drive.mount("/content/drive")
+    if not os.path.exists("/content/h20_repo"):
+        !git clone https://github.com/sgimayank/18Dec.git /content/h20_repo
+    else:
+        !git -C /content/h20_repo pull --ff-only
+    %cd /content/h20_repo
+    !python <script.py>     # per experiment below
 
-```python
-!git -C /content/h20_repo pull --ff-only
-%cd /content/h20_repo
-!python journal_analysis.py
-```
+Data bootstrap (automatic in every experiment script): own-Drive layer18
+zips at My Drive/wavlmLarge_results/multi_layer_embeddings/layer18/
+-> fallback layer18x -> fallback public gdown links. Per-session file
+gates: 1819/1811/2136/2103/2170. DO NOT delete multi_layer_embeddings —
+sole copies; the public share links point at them.
 
-Produces `/content/h20_outputs/journal/` (+ Drive backup): 8 publication
-figures (PNG+PDF, 300dpi), CSV tables, and an auto-generated RESULTS.md
-with every number. Includes the dimensional anatomy (which emotion pairs
-each top dimension separates), the arousal/valence circumplex test, and
-the cross-speaker geometry consistency matrix.
+Per-script purpose:
 
-**Cell 7 (CPU instance) — cross-layer Fisher analysis (~45-60 min incl. downloads):**
+  setup_data.py             Drive, layer-18 download/extract, ground truth
+  build_index.py            utterance index + duration groups
+  fisher_analysis.py        H20 Fisher spectra (CPU)
+  journal_analysis.py       publication figures/tables bundle (CPU)
+  layerwise_fisher.py       cross-layer Fisher, layers 6/12/24 (CPU, ~24GB)
+  reweight_experiment.py    H21 v1 historical (no-op math, archival)
+  reweight_seeds.py         multi-seed replication harness
+  metric_edit_experiment.py H21 redux eval-time precision edit (archival)
+  metric_train_experiment.py H21 v3 train-time edit (archival)
+  speaker_center_experiment.py  speaker-mean-removal causal test
+  validation_experiment.py  canonical pipeline reproduction check
+  loso_experiment.py / run_loso.py   5-fold LOSO harness (h33)
+  balance_loso_experiment.py    K=4096 balancing LOSO (h34)
+  balance32k_loso.py          K=32768 balance+scale LOSO (h36) ~5-8h A100
+  bigram_probe.py           order-redundancy probe (h35)
+  knn_probe.py              raw neighbor-vote information measurement (h37)
+  knn_fusion_experiment.py  top-2 + MLP probe + alpha-curve fusion
+  fusion_loso.py            THE deciding fusion validation, 5-fold
+  bestk_experiment.py       K=32768 single-split scaling probe
+  layerwise_accuracy.py     H22 per-layer frozen-pipeline accuracy
+  layerwise_neighborhood.py layerwise Fisher neighborhood structure
+  cluster_probe.py / cluster_theater_profile.py / theater_weighting_experiment.py
+                            H8-theater diagnostics lineage
+  combine_experiment.py / stacking_idf_audit.py / temporal_probe_experiment.py
+                            December readout-combination audits
 
-```python
-!python layerwise_fisher.py
-```
-
-THE why-does-L18-win experiment: downloads layers 6/12/24 (~24 GB),
-computes Fisher spectra per layer, compares how much emotion signal each
-layer exposes and how concentrated it is. Checkpoints per layer — safe to
-interrupt and rerun.
-
-**VALIDATED fresh-instance sequence (works — Drive mount MUST be in the
-notebook cell, not inside !python):**
-
-```python
-import os
-from google.colab import drive
-drive.mount('/content/drive')
-
-if not os.path.exists('/content/h20_repo'):
-    !git clone https://github.com/sgimayank/18Dec.git /content/h20_repo
-else:
-    !git -C /content/h20_repo pull --ff-only
-
-!mkdir -p /content/h20_outputs
-%cd /content/h20_repo
-!python setup_data.py        # only needed if embeddings missing on this instance
-!python layerwise_fisher.py  # or journal_analysis.py / reweight experiment
-```
-
-**Cell 8 (GPU instance) — multi-seed decisive replication (~15-20 min):**
-
-```python
-!python reweight_seeds.py
-```
-
-Runs A0 (control) and A3 (utt alpha=2.0) across 3 independent GMM seeds,
-paired by seed. Pre-registered verdict: if the hap/UA advantage of A3
-replicates in >=2/3 seeds, the reweighting effect is real; if signs flip,
-the single-seed sweep differences were noise. All histograms are saved to
-Drive (`h21_reweight/hists/`) so downstream classifier analyses never
-need to refit.
-
-**Cell 9 (GPU instance) — H21 redux: metric-editing experiment (~12-15 min):**
-
-```python
-%cd /content/h20_repo
-!git pull --ff-only
-!python metric_edit_experiment.py
-```
-
-The mathematically correct test of the reweighting hypothesis: baseline
-GMM fit once (frozen clusters), precision matrix edited at encoding time
-as sigma_inv + lambda*diag(w) so the edit cannot be re-absorbed by
-covariance estimation. Control arm lam=0 must reproduce A0 (~56.32 WA).
-Dose-response in ANY direction is informative — unlike v1, this channel
-is live. Requires embeddings present (run setup_data.py first on a fresh
-instance) and restores stats/index from Drive automatically.
-
-**Cell 10 (GPU) — H21 v3 train-time metric edit (~10 min):** `!python metric_train_experiment.py`
-**Cell 11 (GPU) — speaker-centering causal test (~5 min):** `!python speaker_center_experiment.py`
-
-
-## Canonical pipeline (UPDATED Dec 20 after LOSO audit)
-
-**Surviving recipe � control + nonzero-idf:**
-```
-WavLM-Large layer 18 frozen frame embeddings
-  -> GMM K=4096 shared-full-covariance (seed 42, random init)
-  -> soft-posterior histogram encoding (NO precision edit)
-  -> log1p TF x nonzero-presence IDF, L2-normalized rows
-  -> LogisticRegression C=1.0 class_weight='balanced'
-```
-**5-fold LOSO (literature-comparable): WA 55.02 | UA 56.05**
-July v11 reference in identical LOSO conditions: WA 54.20 | UA 54.61.
-Single-split session-5 reference: WA 57.92 | UA 57.34 (fold-5 of LOSO run).
-
-**Downgraded:** the Dec-19 crowned recipe (metric-edit encoding dose 0.03
-+ nz-idf, WA 58.10 session-5) does NOT survive leave-one-session-out:
-metric-minus-control deltas per fold -0.29/+0.44/-0.19/-0.33/-0.74,
-mean -0.22 WA. Pre-registered reading: inconsistent sign => split-specific
-luck; effect magnitude deflates to ~zero. The nz-idf half survives robustly
-(positive in all 10 arm x fold comparisons, mean +0.8 WA). Historical
-record of the crowning retained in the HYPOTHESES registry.
-
-Dominant measurement of the LOSO audit: session difficulty varies ~7 WA
-points (S1 ~51 vs S5 ~58) � split choice is the largest variable in the
-entire pipeline, an order of magnitude beyond any readout effect.
-
-Fold-specific GMM checkpoints (tied-full-cov, seed 42, per-fold train
-sessions only) saved at Drive h33_loso/gmm_Session{1..5}.pt (~21 MB
-each) � reusable without refitting.
-
-## What the program established (Dec 18-19 audit arc)
-
-See HYPOTHESES registry (project root) for the full ledger. Headlines:
-  - input reweighting is a mathematical NO-OP in shared-full-covariance GMM
-    (exact absorption by re-estimated covariance) — correct injection is
-    precision-matrix editing at encoding time
-  - emotion information is holographic at every level (dims, clusters)
-    and speaker-entangled but speaker-universal in organization
-  - depth inverts visibility vs usability: L6 triple the Fisher signal of
-    L18 but worst accuracy; L18 wins by speaker-structure subtraction
-  - +-1.6 WA swings from idf implementation details: the pipeline noise
-    floor is chaos-driven; small deltas from single runs mean nothing
-  - temporal occupancy-change carries real signal (40% WA) but redundant
-    and calibration-fragile; positional order adds nothing
-  - every readout-side intervention measured caps under +2 WA; strong
-    pushes destroy — the frozen static representation is near fully harvested
+Drive checkpoints (do not delete):
+  h33_loso/gmm_Session*.pt           fold GMMs K=4096 (reused by fusion_loso)
+  h34_balance/gmm_*.pt               balanced fold GMMs K=4096
+  h25_temporal/gmm_control_k4096.pt  canonical session-split GMM
+  h35_bigram/encoding_cache.npz      bigram+unigram encodings (one account)
+  h37_knn/                           kNN vote caches
+  h36_balance32k/                    K=32768 fold GMMs + results (resumable)
+  h20_outputs/utterance_index.pkl    utterance index
