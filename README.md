@@ -135,3 +135,19 @@ replicates in >=2/3 seeds, the reweighting effect is real; if signs flip,
 the single-seed sweep differences were noise. All histograms are saved to
 Drive (`h21_reweight/hists/`) so downstream classifier analyses never
 need to refit.
+
+**Cell 9 (GPU instance) — H21 redux: metric-editing experiment (~12-15 min):**
+
+```python
+%cd /content/h20_repo
+!git pull --ff-only
+!python metric_edit_experiment.py
+```
+
+The mathematically correct test of the reweighting hypothesis: baseline
+GMM fit once (frozen clusters), precision matrix edited at encoding time
+as sigma_inv + lambda*diag(w) so the edit cannot be re-absorbed by
+covariance estimation. Control arm lam=0 must reproduce A0 (~56.32 WA).
+Dose-response in ANY direction is informative — unlike v1, this channel
+is live. Requires embeddings present (run setup_data.py first on a fresh
+instance) and restores stats/index from Drive automatically.
