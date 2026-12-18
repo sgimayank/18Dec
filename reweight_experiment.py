@@ -472,7 +472,13 @@ def main():
         shutil.copy(DRIVE_BACKUP / 'utterance_stats_train.npz', stats_path)
     if not stats_path.exists():
         raise RuntimeError('utterance_stats_train.npz missing — run fisher_analysis.py first')
-    with open(OUT_DIR / 'utterance_index.pkl', 'rb') as f:
+    index_path = OUT_DIR / 'utterance_index.pkl'
+    if not index_path.exists() and (DRIVE_BACKUP / 'utterance_index.pkl').exists():
+        print('copying utterance_index.pkl from Drive backup...')
+        shutil.copy(DRIVE_BACKUP / 'utterance_index.pkl', index_path)
+    if not index_path.exists():
+        raise RuntimeError('utterance_index.pkl missing — run build_index.py first')
+    with open(index_path, 'rb') as f:
         df = pickle.load(f)
     print(f'utterance index: {len(df)} rows '
           f'({(df.split == "train").sum()} train / {(df.split == "test").sum()} test)')
