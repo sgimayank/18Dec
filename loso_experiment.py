@@ -210,6 +210,11 @@ def main():
 
         # ---- fit or load fold GMM ----
         ckpt = RESULTS_DIR / f'gmm_{fold_tag}.pt'
+        drive_ckpt = Path(f'/content/drive/MyDrive/h33_loso/gmm_{fold_tag}.pt')
+        if not ckpt.exists() and drive_ckpt.exists():
+            RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+            print('  fold GMM: restoring checkpoint from Drive (skipping refit!)')
+            shutil.copy(drive_ckpt, ckpt)
         gmm = TorchGMMv3(n_components=K, dim=DIMS, n_iter=EM_ITER, device=device,
                          var_floor=VAR_FLOOR, chunk_size=CPU_CHUNK,
                          init_method=INIT_METHOD, temperature=TEMPERATURE)
@@ -286,12 +291,16 @@ def main():
         pickle.dump(fold_rows, open(fold_pkl, 'wb'))
         all_rows.extend(fold_rows)
 
-        # incremental Drive backup per fold
+        # incremental Drive backup per fold — results always (tiny),
+        # the ~25-30 MB GMM state only if the user opted in at launch
+        save_gmm = os.environ.get('LOSO_SAVE_GMM', '0') == '1'
         try:
             drive_out = '/content/drive/MyDrive/h33_loso'
             os.makedirs(drive_out, exist_ok=True)
             shutil.copy(fold_pkl, f'{drive_out}/fold_{fold_tag}.pkl')
-            shutil.copy(ckpt, f'{drive_out}/gmm_{fold_tag}.pt')
+            if save_gmm:
+                shutil.copy(ckpt, f'{drive_out}/gmm_{fold_tag}.pt')
+                print(f'  fold GMM state backed up ({ckpt.stat().st_size/1e6:.0f} MB)')
         except Exception as e:
             print(f'  (drive backup failed: {e})')
 
